@@ -52,8 +52,8 @@ export function vol(view) {
     const more = el('button', { class: 'ghost', onclick: () => loadInto(detail, () => api(`/api/volunteer?id=${v.id}`), (d) => [
       el('p', {}, `청소년 ${d.youth ? '가능' : '불가'} · ${d.time} · ${d.place || ''}${d.recruitUntil ? ` · 모집 마감 ${d.recruitUntil}` : ''}`),
       d.youth && d.adultHint ? el('p', { class: 'card warn' }, `⚠ '청소년 가능'으로 표시됐지만 본문에 "${d.adultHint}" 조건이 있어요. 신청 전에 기관에 확인하세요.`) : null,
-      el('p', { style: 'white-space:pre-wrap' }, String(d.content || '').replace(/\n{2,}/g, '\n').slice(0, 600)),
-      link(`https://www.1365.go.kr/vols/P9210/partcptn/timeCptn.do?type=show&progrmRegistNo=${d.id}`, '1365에서 신청'),
+      el('p', { style: 'white-space:pre-wrap' }, String(d.content || '').replace(/\n{2,}/g, '\n')),
+      link(`https://www.1365.go.kr/vols/P9210/partcptn/timeCptn.do?type=show&progrmRegistNo=${d.id}`, '1365에서 신청하기'),
     ].filter(Boolean)) }, '자세히');
     const badge = el('span');
     if (store.school && v.from && v.from === v.to) {
