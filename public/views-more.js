@@ -1,6 +1,6 @@
-// 봉사 · 취업
+// 봉사 · 병역지정업체
 import { el, store, save, api, link, loadInto } from './ui.js';
-import { dday, today, dayStatus } from './logic.js';
+import { dayStatus } from './logic.js';
 import { loadSchool } from './school.js';
 
 const toggle = (list, item) => (store[list].some((x) => x.id === item.id) ? store[list].filter((x) => x.id !== item.id) : [...store[list], item]);
@@ -77,71 +77,19 @@ export function vol(view) {
   });
 }
 
-const SEARCH_LINKS = [
-  ['https://job.alio.go.kr', '잡알리오(공공기관)'],
-  ['https://work.mma.go.kr', '병역일터(산업기능요원)'],
-  ['https://www.work24.go.kr', '고용24'],
-  ['https://www.hifive.go.kr', '하이파이브(직업계고)'],
-];
-
-function approvalHelp() {
-  const ids = [['15125273', '공공기관 채용정보'], ['3065599', '병무청 병역일터 채용공고'], ['3066759', '병무청 지정업체 정보']];
-  return el('div', { class: 'card warn' }, el('p', {}, '공공데이터포털에서 아래 API 를 활용신청하면 켜져요(무료·자동승인).'),
-    ids.map(([id, name]) => el('p', {}, link(`https://www.data.go.kr/data/${id}/openapi.do`, `${name} 활용신청 열기`))));
-}
-
-const onError = (error) => (error.needsApproval ? approvalHelp() : null);
-
 export function job(view) {
-  const box = el('div');
-  const tabs = el('div', { class: 'controls' });
-  const select = (kind) => [...tabs.children].forEach((b) => { b.className = b.dataset.kind === kind ? 'act' : 'ghost'; });
-
-  const postings = (kind) => {
-    const region = el('input', { placeholder: '지역·회사·업종 거르기 (예: 대구, 기계)', value: store.jobFilter || '' });
-    const list = el('div');
-    const all = el('input', { type: 'checkbox' });
-    box.replaceChildren(el('div', { class: 'controls' }, region, kind === 'public' ? el('label', {}, all, ' 학력무관 공고도 보기') : ''), list);
-    loadInto(list, () => api(`/api/jobs?kind=${kind}`), (data) => {
-      const note = el('p', { class: 'sub' });
-      const items = el('div');
-      const paint = () => {
-        const q = region.value.trim();
-        const found = data.items.filter((j) => kind !== 'public' || all.checked || j.focused).filter((j) => !q || `${j.title} ${j.org} ${j.place} ${j.tags.join(' ')}`.includes(q));
-        note.textContent = `${data.source} · 공고 ${data.scanned}건을 살펴 ${found.length}건을 보여 줘요. ${kind === 'public' && !all.checked ? '제목이나 학력 조건이 고졸 대상으로 분명한 것만이에요. ' : ''}지원 자격은 원문에서 꼭 확인하세요.`;
-        items.replaceChildren(...found.slice(0, 80).map((j) => el('div', { class: 'card row' },
-          el('span', { class: 'dday' }, j.until ? dday(j.until) : '상시'),
-          el('div', { class: 'grow' }, el('div', {}, j.title), el('div', { class: 'sub' }, `${j.org} · ${j.place}`), el('div', {}, j.tags.map((t) => el('span', { class: 'tag' }, t)))),
-          el('div', {}, link(j.url, '원문'), ' ', saveButton('savedJobs', { id: j.id, title: j.title, org: j.org, until: j.until })))));
-      };
-      region.oninput = () => { store.jobFilter = region.value; save(); paint(); };
-      all.onchange = paint;
-      paint();
-      return [note, items];
-    }, onError);
+  const region = el('input', { placeholder: '주소 (예: 대구광역시, 구미시)' });
+  const name = el('input', { placeholder: '회사 이름 (선택)' });
+  const list = el('div');
+  const search = (ev) => {
+    ev?.preventDefault();
+    loadInto(list, () => api(`/api/companies?region=${encodeURIComponent(region.value.trim())}&name=${encodeURIComponent(name.value.trim())}`), (data) => [
+      el('p', { class: 'sub' }, `지정업체 ${data.all.toLocaleString()}곳 중 ${data.total.toLocaleString()}곳${data.total > data.items.length ? ` (앞의 ${data.items.length}곳 표시)` : ''}. 지정업체라고 지금 뽑는 것은 아니에요.`),
+      ...data.items.map((c) => el('div', { class: 'card' }, el('div', {}, c.name),
+        el('div', { class: 'sub' }, [c.address, c.phone, c.year ? `${c.year}년 선정` : '', c.quota ? `배정 ${c.quota}명` : ''].filter(Boolean).join(' · ')),
+        c.homepage ? el('div', { class: 'sub' }, c.homepage) : '')),
+    ]);
   };
-
-  const designated = () => {
-    const region = el('input', { placeholder: '주소 (예: 대구광역시, 구미시)' });
-    const name = el('input', { placeholder: '회사 이름 (선택)' });
-    const list = el('div');
-    const search = (ev) => {
-      ev?.preventDefault();
-      loadInto(list, () => api(`/api/companies?region=${encodeURIComponent(region.value.trim())}&name=${encodeURIComponent(name.value.trim())}`), (data) => [
-        el('p', { class: 'sub' }, `지정업체 ${data.all.toLocaleString()}곳 중 ${data.total.toLocaleString()}곳${data.total > data.items.length ? ` (앞의 ${data.items.length}곳 표시)` : ''}. 지정업체라고 지금 뽑는 것은 아니에요.`),
-        ...data.items.map((c) => el('div', { class: 'card row' }, el('div', { class: 'grow' }, el('div', {}, c.name), el('div', { class: 'sub' }, c.address)),
-          el('div', {}, c.phone ? el('span', { class: 'sub' }, `${c.phone} `) : '', link(`https://www.google.com/search?q=${encodeURIComponent(`${c.name} 산업기능요원 채용`)}`, '검색')))),
-      ], onError);
-    };
-    box.replaceChildren(el('form', { class: 'controls', onsubmit: search }, region, name, el('button', { class: 'act' }, '업체 찾기')), list);
-  };
-
-  for (const [kind, label, show] of [['public', '고졸 공공기관', () => postings('public')], ['mma', '산업기능요원 채용', () => postings('mma')], ['company', '병역지정업체', designated]]) {
-    const b = el('button', { onclick: () => { select(kind); show(); } }, label);
-    b.dataset.kind = kind;
-    tabs.append(b);
-  }
-  view.replaceChildren(el('div', { class: 'controls' }, SEARCH_LINKS.map(([href, text]) => link(href, text))), tabs, box);
-  select('public');
-  postings('public');
+  view.replaceChildren(el('p', { class: 'sub' }, '산업기능요원 등 병역지정업체를 찾아요. 모집 중인 공고는 취업 탭에 있어요.'),
+    el('form', { class: 'controls', onsubmit: search }, region, name, el('button', { class: 'act' }, '업체 찾기')), list);
 }
