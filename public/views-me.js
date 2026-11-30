@@ -1,8 +1,6 @@
 // 자소서 보관함 · 내 스펙
 import { el, store, save, restore, download, link, api } from './ui.js';
-import { checkEssay, companyName, volunteerHours, merge1365, today } from './logic.js';
-
-const searchUrl = (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+import { checkEssay, volunteerHours, merge1365, today } from './logic.js';
 
 export function essay(view, editing = null) {
   const current = store.essays.find((e) => e.id === editing) || { id: `es-${Date.now()}`, company: '', year: today().slice(0, 4), question: '', answer: '', limit: '', from: '나' };
@@ -20,12 +18,6 @@ export function essay(view, editing = null) {
     essay(view);
   };
 
-  const company = el('input', { placeholder: '회사 이름으로 합격 사례 찾기' });
-  const finder = el('form', { class: 'controls', onsubmit: (ev) => {
-    ev.preventDefault();
-    window.open(searchUrl(`${companyName(company.value)} 고졸 합격 자소서 후기`), '_blank', 'noopener');
-  } }, company, el('button', { class: 'act' }, '원문 사이트에서 찾기'));
-
   // 선배 자료: 본인이 동의한 것만, 이름·연락처를 지운 것만.
   const consent = el('input', { type: 'checkbox' });
   const file = el('input', { type: 'file', accept: '.json', onchange: async (ev) => {
@@ -41,9 +33,7 @@ export function essay(view, editing = null) {
 
   const sorted = [...store.essays].sort((a, b) => String(b.year).localeCompare(String(a.year)) || a.company.localeCompare(b.company));
   view.replaceChildren(
-    el('h2', {}, '합격 사례 찾기'),
-    el('p', { class: 'sub' }, '남의 합격 자소서는 저작물이라 가져와 싣지 않고, 원문이 있는 곳으로 연결해요.'),
-    finder,
+    el('p', { class: 'sub' }, '남의 합격 자소서는 "합격 후기" 탭에서 읽고, 여기에는 내가 쓴 글과 동의받은 선배 자료를 보관해요.'),
     el('h2', {}, editing ? '자소서 고치기' : '새 자소서'),
     el('form', { onsubmit: submit },
       el('div', { class: 'controls' }, input('company', '지원 회사', { required: true }), input('year', '연도'), input('limit', '글자 수 제한', { type: 'number' })),
