@@ -2,6 +2,8 @@
 import { el, store, save, api, link, loadInto } from './ui.js';
 import { dayStatus } from './logic.js';
 import { loadSchool } from './school.js';
+import { chips, field, button } from './ui/kit.js';
+import { REGIONS } from './ui/catalog.js';
 
 const toggle = (list, item) => (store[list].some((x) => x.id === item.id) ? store[list].filter((x) => x.id !== item.id) : [...store[list], item]);
 
@@ -14,14 +16,9 @@ function saveButton(list, item) {
 }
 
 export function vol(view) {
-  const sido = el('select');
-  const keyword = el('input', { placeholder: '검색어 (선택)' });
   const box = el('div');
-  const search = (ev) => {
-    ev?.preventDefault();
-    store.sido = sido.value;
-    save();
-    scan(`/api/volunteers?sido=${sido.value}&keyword=${encodeURIComponent(keyword.value.trim())}`);
+  const search = () => {
+    scan(`/api/volunteers?sido=${store.sido}&keyword=`);
   };
   let run = 0;
   // 후보를 하나씩 확인하면서, 청소년 전용인 것만 찾는 대로 화면에 올린다.
@@ -68,28 +65,35 @@ export function vol(view) {
       el('div', { class: 'grow' }, el('div', {}, v.title), el('div', { class: 'sub' }, el('span', { class: `tag${v.open ? ' ok' : ''}` }, v.status), `${v.place} · ${v.from} ~ ${v.to} `, badge)),
       el('div', {}, more, ' ', saveButton('savedVol', { id: v.id, title: v.title, from: v.from, to: v.to }))), detail);
   };
-  view.replaceChildren(el('p', { class: 'sub' }, '청소년 전용(성인 불가로 등록됐고 본문에도 성인 조건이 없는 것)만 보여 줘요.'),
-    el('form', { class: 'controls', onsubmit: search }, sido, keyword, el('button', { class: 'act' }, '찾기')), box);
+  const places = el('div');
+  view.replaceChildren(el('p', { class: 'note' }, '청소년 전용(성인 불가로 등록됐고 본문에도 성인 조건이 없는 것)만 보여 줘요. 지역을 누르면 하나씩 확인하면서 바로 보여 줘요.'),
+    el('div', { class: 'card' }, field('지역', places), el('div', { class: 'actions' }, button('다시 찾기', search, 'btn ghost'))), box);
   api('/api/sido').then((list) => {
-    sido.replaceChildren(...list.map((s) => el('option', { value: s.code }, s.name)));
-    sido.value = store.sido || '6270000';
-    search();
+    places.replaceChildren(chips({ label: '지역', options: list.map((s) => [s.code, s.name]), value: store.sido || '', onChange: (code) => { store.sido = code; save(); search(); } }));
+    if (store.sido) search();
+    else box.replaceChildren(el('p', { class: 'sub' }, '위에서 지역을 눌러 주세요.'));
   });
 }
 
+// 지정업체 주소는 정식 지역 이름으로 적혀 있다.
+const ADDRESS = { 서울: '서울', 경기: '경기도', 인천: '인천', 대전: '대전', 세종: '세종', 충북: '충청북도', 충남: '충청남도', 대구: '대구', 경북: '경상북도', 부산: '부산', 울산: '울산', 경남: '경상남도', 광주: '광주', 전남: '전라남도', 전북: '전', 강원: '강원', 제주: '제주' };
+const addressOf = (region) => (region === '전북' ? '전북' : ADDRESS[region] || region);
+
 export function job(view) {
-  const region = el('input', { placeholder: '주소 (예: 대구광역시, 구미시)' });
-  const name = el('input', { placeholder: '회사 이름 (선택)' });
-  const list = el('div');
-  const search = (ev) => {
-    ev?.preventDefault();
-    loadInto(list, () => api(`/api/companies?region=${encodeURIComponent(region.value.trim())}&name=${encodeURIComponent(name.value.trim())}`), (data) => [
+  const list = el('div', { 'aria-live': 'polite' });
+  let region = store.companyRegion || '';
+  const name = el('input', { type: 'search', placeholder: '(선택) 회사 이름', 'aria-label': '회사 이름', onchange: () => search() });
+  const search = () => {
+    if (!region) { list.replaceChildren(el('p', { class: 'sub' }, '위에서 지역을 눌러 주세요.')); return; }
+    loadInto(list, () => api(`/api/companies?region=${encodeURIComponent(addressOf(region))}&name=${encodeURIComponent(name.value.trim())}`), (data) => [
       el('p', { class: 'sub' }, `지정업체 ${data.all.toLocaleString()}곳 중 ${data.total.toLocaleString()}곳${data.total > data.items.length ? ` (앞의 ${data.items.length}곳 표시)` : ''}. 지정업체라고 지금 뽑는 것은 아니에요.`),
-      ...data.items.map((c) => el('div', { class: 'card' }, el('div', {}, c.name),
-        el('div', { class: 'sub' }, [c.address, c.phone, c.year ? `${c.year}년 선정` : '', c.quota ? `배정 ${c.quota}명` : ''].filter(Boolean).join(' · ')),
-        c.homepage ? el('div', { class: 'sub' }, c.homepage) : '')),
+      ...data.items.map((c) => el('div', { class: 'card' }, el('h3', {}, c.name),
+        el('p', { class: 'sub' }, [c.address, c.phone, c.year ? `${c.year}년 선정` : '', c.quota ? `배정 ${c.quota}명` : ''].filter(Boolean).join(' · ')),
+        c.homepage ? el('p', { class: 'sub' }, c.homepage) : '')),
     ]);
   };
-  view.replaceChildren(el('p', { class: 'sub' }, '산업기능요원 등 병역지정업체를 찾아요. 모집 중인 공고는 취업 탭에 있어요.'),
-    el('form', { class: 'controls', onsubmit: search }, region, name, el('button', { class: 'act' }, '업체 찾기')), list);
+  view.replaceChildren(el('p', { class: 'note' }, '산업기능요원 등 병역지정업체예요. 모집 중인 공고는 "채용 공고"에 있어요.'),
+    el('div', { class: 'card' }, chips({ label: '지역', options: REGIONS, value: region, onChange: (v) => { region = v; store.companyRegion = v; save(); search(); } }), name),
+    list);
+  search();
 }
