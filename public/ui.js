@@ -4,13 +4,15 @@ export function el(tag, props = {}, ...children) {
   for (const [key, value] of Object.entries(props)) {
     if (key.startsWith('on')) node[key] = value;
     else if (key === 'class') node.className = value;
+    // aria-*, role 은 속성으로 넣어야 한다(객체 속성으로 넣으면 화면 읽기 도구에 전달되지 않는다).
+    else if (key.includes('-') || key === 'role') { if (value !== undefined && value !== false) node.setAttribute(key, String(value)); }
     else if (value !== undefined && value !== false) node[key] = value;
   }
   node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
   return node;
 }
 
-const EMPTY = { grades: ['기능사'], myRounds: [], school: null, savedVol: [], savedJobs: [], custom: [], certs: [], volLogs: [], volGoal: 40, official1365: null, essays: [], watch: { jongmok: '', region: '' } };
+const EMPTY = { grades: ['기능사'], myRounds: [], school: null, savedVol: [], savedJobs: [], custom: [], certs: [], volLogs: [], volGoal: 40, official1365: null, targets: [], profile: {}, writer: {}, jobView: {}, essays: [], watch: { jongmok: '', region: '' } };
 const KEY = 'meister-portal';
 let data;
 try { data = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { data = { ...EMPTY }; }
