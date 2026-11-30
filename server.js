@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { exams, volunteers, volunteerDetail, jobs, companies, SIDO } from './lib/data.js';
 import { seats, openExams } from './lib/seats.js';
-import { findSchools, schedule } from './lib/neis.js';
+import { findSchools, schedule, highSchools } from './lib/neis.js';
+import { essayStream } from './lib/essay-route.js';
+import { aiKey, MODEL } from './lib/ai.js';
 import { openWindow, importRecords } from './lib/my1365.js';
 import { loadExtensions, queryOf } from './lib/ext.js';
 
@@ -33,6 +35,8 @@ const extensions = await loadExtensions();
 const routes = {
   '/api/ext': async () => [...extensions.values()].map((e) => ({ id: e.id, label: e.label })),
   '/api/sido': async () => SIDO,
+  '/api/high-schools': () => cached('high-schools', 24 * 60 * MIN, highSchools),
+  '/api/ai/status': async () => ({ ready: Boolean(aiKey()), model: MODEL }),
   '/api/exams': (url) => {
     const year = Number(url.searchParams.get('year'));
     if (!Number.isInteger(year) || year < 2020 || year > 2035) throw new Error('연도가 잘못됐어요');
@@ -86,6 +90,16 @@ http.createServer(async (req, res) => {
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
   // 다른 도메인 이름으로 이 PC 에 접속해 오는 요청(DNS 리바인딩)을 거절한다.
   if (!HOSTS.has(req.headers.host)) return send(403, 'text/plain', 'forbidden');
+  if (url.pathname === '/api/ai/essay') {
+    if (req.method !== 'POST' || req.headers['x-meister'] !== '1') return send(403, 'text/plain', 'forbidden');
+    try {
+      await essayStream(req, res, extensions.get('essays'));
+    } catch (error) {
+      if (res.headersSent) res.end();
+      else send(400, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
+    }
+    return;
+  }
   if (Object.hasOwn(actions, url.pathname)) {
     if (req.method !== 'POST' || req.headers['x-meister'] !== '1') return send(403, 'text/plain', 'forbidden');
     try {
@@ -118,6 +132,6 @@ http.createServer(async (req, res) => {
     return;
   }
   const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-  if (!/^(ext\/)?[\w-]+\.(html|js|css)$/.test(name)) return send(404, 'text/plain', 'not found');
+  if (!/^((ext|ui)\/)?[\w-]+\.(html|js|css)$/.test(name)) return send(404, 'text/plain', 'not found');
   try { send(200, TYPES[path.extname(name)], await readFile(path.join(PUBLIC, name))); } catch { send(404, 'text/plain', 'not found'); }
 }).listen(PORT, '127.0.0.1', () => console.log(`마이스터 포털: http://localhost:${PORT}`));
