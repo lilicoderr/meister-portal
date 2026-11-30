@@ -7,21 +7,20 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>마이스터 포털</h1>
-  <nav id="tabs">
-    <button data-tab="home" class="on">오늘</button>
-    <button data-tab="school">학교</button>
-    <button data-tab="exam">자격증</button>
-    <button data-tab="seat">빈자리</button>
-    <button data-tab="vol">봉사</button>
-    <button data-tab="job">지정업체</button>
-    <button data-tab="essay">자소서</button>
-    <button data-tab="me">내 스펙</button>
-  </nav>
-</header>
-<main id="view"><p>불러오는 중…</p></main>
-<footer>자격 일정: 한국산업인력공단 · 봉사: 1365(행정안전부) · 학사일정: 나이스 · 취업: 재정경제부, 병무청 · 빈자리: 큐넷 공개 조회(알림 전용) · 접수와 지원은 반드시 공식 사이트에서 확인하세요. 내 기록은 이 브라우저에만 저장돼요.</footer>
+<button type="button" class="skip" onclick="document.getElementById('view').focus()">본문으로 건너뛰기</button>
+<aside>
+  <a class="brand" href="#home/main"><span aria-hidden="true">⚙️</span> <span>마이스터</span></a>
+  <nav id="nav" aria-label="메뉴"></nav>
+</aside>
+<div class="shell">
+  <header>
+    <h1 id="title">오늘의 나</h1>
+    <nav id="subnav" aria-label="하위 메뉴"></nav>
+  </header>
+  <main id="view" tabindex="-1"><p>불러오는 중…</p></main>
+  <footer>자격 일정: 한국산업인력공단 · 학사일정: 나이스 · 봉사: 1365 · 채용: 재정경제부, 병무청, 각 채용 사이트 · 빈자리: 큐넷 공개 조회(알림 전용) · 접수와 지원은 반드시 공식 사이트에서 확인하세요. 내 기록은 이 브라우저에만 저장돼요.</footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
