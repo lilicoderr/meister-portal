@@ -104,3 +104,17 @@ export function checkEssay(essay, all, limit = 0) {
 }
 
 export const totalHours = (logs) => logs.reduce((sum, v) => sum + (Number(v.hours) || 0), 0);
+
+/** 봉사시간 합계: 1365 를 가져왔으면 공식 총합 + 직접 적은 것. 1365 목록은 일부 쪽만 있을 수 있어 더하지 않는다. */
+export function volunteerHours(logs, official) {
+  const manual = totalHours(logs.filter((v) => v.source !== '1365'));
+  return official ? Math.round((official.totalMinutes / 60 + manual) * 100) / 100 : totalHours(logs);
+}
+
+/** 새로 읽은 1365 기록을 합친다. 직접 적은 것은 그대로 두고, 같은 1365 기록은 한 번만 남긴다. */
+export function merge1365(logs, records) {
+  const key = (r) => `${r.date}|${r.title}|${r.minutes}`;
+  const mine = new Map(logs.filter((v) => v.source === '1365').map((v) => [key(v), v]));
+  for (const r of records) mine.set(key(r), { id: `1365-${key(r)}`, source: '1365', ...r });
+  return [...logs.filter((v) => v.source !== '1365'), ...mine.values()];
+}

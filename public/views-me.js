@@ -1,6 +1,6 @@
 // 자소서 보관함 · 내 스펙
-import { el, store, save, restore, download, link } from './ui.js';
-import { checkEssay, companyName, totalHours, today } from './logic.js';
+import { el, store, save, restore, download, link, api } from './ui.js';
+import { checkEssay, companyName, volunteerHours, merge1365, today } from './logic.js';
 
 const searchUrl = (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 
@@ -67,7 +67,27 @@ export function me(view) {
   const volDate = el('input', { type: 'date', required: true, value: today() });
   const hours = el('input', { type: 'number', min: 0.5, step: 0.5, placeholder: '시간', required: true, style: 'width:90px' });
   const goal = el('input', { type: 'number', min: 1, value: store.volGoal, style: 'width:90px', onchange: (ev) => { store.volGoal = Number(ev.target.value) || 1; save(); me(view); } });
-  const sum = totalHours(store.volLogs);
+  const sum = volunteerHours(store.volLogs, store.official1365);
+  const message = el('p', { class: 'sub' });
+  const run = (path, done) => async () => {
+    message.textContent = '잠시만요…';
+    try { done(await api(path, { action: true })); } catch (error) { message.textContent = error.message; }
+  };
+  const official = store.official1365;
+  const link1365 = el('div', { class: 'card' },
+    el('b', {}, '1365 봉사 실적 가져오기'),
+    el('p', { class: 'sub' }, '① 창 열기 → ② 그 창에서 직접 로그인(2단계 인증 포함) → ③ "나의 자원봉사 → 봉사참여 실적" 열기 → ④ 가져오기. 비밀번호는 포털에 입력하지 않아요. 목록이 여러 쪽이면 쪽을 넘긴 뒤 다시 가져오세요.'),
+    el('div', { class: 'controls' },
+      el('button', { class: 'ghost', onclick: run('/api/1365/open', (r) => { message.textContent = r.already ? '이미 열린 1365 창이 있어요.' : '새 창을 열었어요. 그 창에서 로그인하세요.'; }) }, '1365 창 열기'),
+      el('button', { class: 'act', onclick: run('/api/1365/import', (data) => {
+        store.official1365 = { totalMinutes: data.totalMinutes, totalCount: data.totalCount, at: data.at };
+        store.volLogs = merge1365(store.volLogs, data.records);
+        save();
+        me(view);
+      }) }, '지금 화면 가져오기')),
+    message,
+    official ? el('p', {}, `1365 공식: ${Math.floor(official.totalMinutes / 60)}시간 ${official.totalMinutes % 60}분 · ${official.totalCount}건 (${new Date(official.at).toLocaleString('ko-KR')} 기준) · 가져온 목록 ${store.volLogs.filter((v) => v.source === '1365').length}건`) : '',
+    official ? el('p', { class: 'sub' }, '합계 = 1365 공식 시간 + 직접 적은 시간. 1365 에 이미 올라간 활동을 직접 또 적으면 두 번 세어져요. 가져온 뒤에는 그 창을 닫아도 돼요.') : '');
   const add = (list, item) => (ev) => { ev.preventDefault(); store[list].push({ id: `${list}-${Date.now()}`, ...item() }); save(); me(view); };
   const rows = (list, describe) => [...store[list]].sort((a, b) => b.date.localeCompare(a.date)).map((x) => el('div', { class: 'card row' }, el('span', { class: 'grow' }, describe(x)),
     el('button', { class: 'ghost', onclick: () => { store[list] = store[list].filter((y) => y.id !== x.id); save(); me(view); } }, '삭제')));
@@ -77,10 +97,11 @@ export function me(view) {
     el('form', { class: 'controls', onsubmit: add('certs', () => ({ title: certName.value, date: certDate.value })) }, certName, certDate, el('button', { class: 'act' }, '추가')),
     ...rows('certs', (c) => `🏅 ${c.title} (${c.date} 취득)`),
     el('h2', {}, `봉사 ${sum}시간`),
+    link1365,
     el('div', { class: 'card' }, el('div', { class: 'controls' }, '목표', goal, '시간'), el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, (sum / store.volGoal) * 100)}%` })),
-      el('p', { class: 'sub' }, '직접 적는 기록이에요. 공식 인정 시간은 1365에서 확인하세요.')),
+      el('p', { class: 'sub' }, '공식 인정 시간은 1365에서 확인하세요.')),
     el('form', { class: 'controls', onsubmit: add('volLogs', () => ({ title: volTitle.value, date: volDate.value, hours: Number(hours.value) })) }, volTitle, volDate, hours, el('button', { class: 'act' }, '기록')),
-    ...rows('volLogs', (v) => `${v.date} ${v.title} · ${v.hours}시간`),
+    ...rows('volLogs', (v) => `${v.date} ${v.title} · ${v.hours}시간${v.source === '1365' ? ` · 1365${v.org ? ` · ${v.org}` : ''}` : ''}`),
     el('h2', {}, '백업'),
     el('div', { class: 'controls' },
       el('button', { class: 'act', onclick: () => download(`마이스터기록-${today()}.json`, JSON.stringify(store, null, 2), 'application/json') }, '내 기록 파일로 저장'),

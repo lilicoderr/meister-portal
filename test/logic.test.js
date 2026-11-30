@@ -121,3 +121,22 @@ test('고졸 대상이 분명한 공고만 고른다', async () => {
   assert.equal(forHighSchool('연구원 채용', '학력무관'), false);
   assert.equal(forHighSchool('신입 채용', '고졸,대졸(4년)'), false);
 });
+
+test('1365 화면 글자를 기록으로 바꾼다(가짜 값)', async () => {
+  const { toRecords, minutesOf } = await import('../lib/my1365.js');
+  assert.equal(minutesOf('09:00~12:30 (3시간 30분)'), 210);
+  assert.equal(minutesOf('09:00~12:00 (3시간)'), 180);
+  assert.equal(minutesOf('09:00~12:00'), 0);
+  const r = toRecords({ totals: [['12', '30'], ['4']], items: [{ title: '가짜 활동', date: '2026.03.02', time: '10:00~12:00 (2시간 0분)', org: '가짜 기관', tag: '완료' }, { title: '날짜 없음', date: '' }] });
+  assert.deepEqual([r.totalMinutes, r.totalCount, r.records.length, r.records[0].date, r.records[0].hours], [750, 4, 1, '2026-03-02', 2]);
+});
+
+test('1365 합계는 공식 시간에 직접 적은 것만 더하고, 다시 가져와도 중복되지 않는다', async () => {
+  const { volunteerHours, merge1365 } = await import('../public/logic.js');
+  const rec = { date: '2026-03-02', title: 'a', minutes: 120, hours: 2 };
+  const once = merge1365([{ id: 'm', hours: 1 }], [rec]);
+  const twice = merge1365(once, [rec]);
+  assert.equal(twice.length, 2);
+  assert.equal(volunteerHours(twice, { totalMinutes: 600 }), 11);
+  assert.equal(volunteerHours(twice, null), 3);
+});

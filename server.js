@@ -6,6 +6,7 @@ import path from 'node:path';
 import { exams, volunteers, volunteerDetail, jobs, companies, SIDO } from './lib/data.js';
 import { seats, openExams } from './lib/seats.js';
 import { findSchools, schedule } from './lib/neis.js';
+import { openWindow, importRecords } from './lib/my1365.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT || 8788);
@@ -21,6 +22,10 @@ async function cached(key, ttl, load) {
 
 const MIN = 60_000;
 const text = (url, name, max = 40) => String(url.searchParams.get(name) || '').slice(0, max);
+
+// 개인 정보를 다루거나 창을 여는 동작. POST + 전용 헤더만 받는다(다른 사이트는 이 헤더를 붙여 보낼 수 없다).
+const actions = { '/api/1365/open': openWindow, '/api/1365/import': importRecords };
+const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 
 const routes = {
   '/api/sido': async () => SIDO,
@@ -75,6 +80,17 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const send = (status, type, body) => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
+  // 다른 도메인 이름으로 이 PC 에 접속해 오는 요청(DNS 리바인딩)을 거절한다.
+  if (!HOSTS.has(req.headers.host)) return send(403, 'text/plain', 'forbidden');
+  if (Object.hasOwn(actions, url.pathname)) {
+    if (req.method !== 'POST' || req.headers['x-meister'] !== '1') return send(403, 'text/plain', 'forbidden');
+    try {
+      send(200, 'application/json; charset=utf-8', JSON.stringify(await actions[url.pathname]()));
+    } catch (error) {
+      send(502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
+    }
+    return;
+  }
   if (Object.hasOwn(routes, url.pathname)) {
     try {
       send(200, 'application/json; charset=utf-8', JSON.stringify(await routes[url.pathname](url)));

@@ -10,7 +10,7 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
-const EMPTY = { grades: ['기능사'], myRounds: [], school: null, savedVol: [], savedJobs: [], custom: [], certs: [], volLogs: [], volGoal: 40, essays: [], watch: { jongmok: '', region: '' } };
+const EMPTY = { grades: ['기능사'], myRounds: [], school: null, savedVol: [], savedJobs: [], custom: [], certs: [], volLogs: [], volGoal: 40, official1365: null, essays: [], watch: { jongmok: '', region: '' } };
 const KEY = 'meister-portal';
 let data;
 try { data = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { data = { ...EMPTY }; }
@@ -26,8 +26,8 @@ export function restore(text) {
   save();
 }
 
-export async function api(path) {
-  const res = await fetch(path);
+export async function api(path, { action = false } = {}) {
+  const res = await fetch(path, action ? { method: 'POST', headers: { 'x-meister': '1' } } : undefined);
   const body = await res.json();
   if (!res.ok) throw Object.assign(new Error(body.error || `HTTP ${res.status}`), { needsApproval: body.needsApproval });
   return body;

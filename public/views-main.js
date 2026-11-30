@@ -1,7 +1,7 @@
 // 오늘 · 자격증 · 빈자리
 import { el, store, save, api, download, link, loadInto } from './ui.js';
 import { loadSchool, keyNotice } from './school.js';
-import { today, dday, buildEvents, upcoming, conflicts, toICS, totalHours } from './logic.js';
+import { today, dday, buildEvents, upcoming, conflicts, toICS, volunteerHours } from './logic.js';
 
 const GRADE_LIST = ['기능사', '산업기사', '기사', '기능장', '기술사'];
 
@@ -34,7 +34,7 @@ export function home(view) {
     const list = upcoming(myEvents(rounds, school.events));
     const clash = conflicts(list);
     const nextReg = list.find((e) => e.type === 'reg');
-    const hours = totalHours(store.volLogs);
+    const hours = volunteerHours(store.volLogs, store.official1365);
     const title = el('input', { placeholder: '내 일정 (예: 중간고사)', required: true });
     const date = el('input', { type: 'date', required: true, value: today() });
     return [
