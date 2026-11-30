@@ -1,0 +1,14 @@
+{
+  "name": "meister-portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "마이스터고 학생용 포털 — 자격 일정, 빈자리, 봉사, 취업, 자소서, 내 스펙",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

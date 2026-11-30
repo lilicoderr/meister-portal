@@ -1,0 +1,90 @@
+// 마이스터 포털 — 의존성 없는 로컬 서버. 인증키는 서버만 쓰고, 개인 기록은 브라우저에만 저장한다.
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { exams, volunteers, volunteerDetail, jobs, companies, SIDO } from './lib/data.js';
+import { seats, openExams } from './lib/seats.js';
+import { findSchools, schedule } from './lib/neis.js';
+
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const PORT = Number(process.env.PORT || 8788);
+
+const memory = new Map();
+async function cached(key, ttl, load) {
+  const hit = memory.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.value;
+  const value = load();
+  memory.set(key, { at: Date.now(), value });
+  try { return await value; } catch (error) { memory.delete(key); throw error; }
+}
+
+const MIN = 60_000;
+const text = (url, name, max = 40) => String(url.searchParams.get(name) || '').slice(0, max);
+
+const routes = {
+  '/api/sido': async () => SIDO,
+  '/api/exams': (url) => {
+    const year = Number(url.searchParams.get('year'));
+    if (!Number.isInteger(year) || year < 2020 || year > 2035) throw new Error('연도가 잘못됐어요');
+    return cached(`exams:${year}`, 360 * MIN, () => exams(year));
+  },
+  '/api/volunteers': (url) => {
+    const query = { sido: text(url, 'sido', 7), keyword: text(url, 'keyword') };
+    if (!SIDO.some((s) => s.code === query.sido)) throw new Error('지역이 잘못됐어요');
+    return cached(`vol:${JSON.stringify(query)}`, 30 * MIN, () => volunteers(query));
+  },
+  '/api/volunteer': (url) => {
+    const id = text(url, 'id', 12);
+    if (!/^\d+$/.test(id)) throw new Error('번호가 잘못됐어요');
+    return cached(`vol1:${id}`, 360 * MIN, () => volunteerDetail(id));
+  },
+  '/api/jobs': (url) => {
+    const kind = url.searchParams.get('kind') === 'mma' ? 'mma' : 'public';
+    return cached(`jobs:${kind}`, 60 * MIN, () => jobs(kind));
+  },
+  '/api/companies': async (url) => {
+    const all = await cached('companies', 24 * 60 * MIN, companies);
+    const region = text(url, 'region', 20).trim();
+    const name = text(url, 'name', 30).trim();
+    const found = all.filter((c) => (!region || c.address.includes(region)) && (!name || c.name.includes(name)));
+    return { total: found.length, all: all.length, items: found.slice(0, 100) };
+  },
+  '/api/schools': (url) => {
+    const name = text(url, 'name', 30).trim();
+    if (name.length < 2) throw new Error('학교 이름을 두 글자 이상 입력해 주세요');
+    return cached(`school:${name}`, 360 * MIN, () => findSchools(name));
+  },
+  '/api/schedule': (url) => {
+    const query = { office: text(url, 'office', 3), code: text(url, 'code', 10), from: text(url, 'from', 8), to: text(url, 'to', 8) };
+    if (!/^[A-Z]\d{2}$/.test(query.office) || !/^\d{5,10}$/.test(query.code) || !/^\d{8}$/.test(query.from) || !/^\d{8}$/.test(query.to)) throw new Error('학교 정보가 잘못됐어요');
+    return cached(`schedule:${JSON.stringify(query)}`, 360 * MIN, () => schedule(query));
+  },
+  '/api/open-exams': () => cached('open-exams', 10 * MIN, openExams),
+  // 큐넷에 부담을 주지 않도록 같은 조건은 3분 안에 다시 조회하지 않는다.
+  '/api/seats': (url) => {
+    const jongmok = text(url, 'jongmok', 30).trim();
+    const region = text(url, 'region', 10).trim();
+    if (!jongmok) throw new Error('종목 이름을 입력해 주세요');
+    return cached(`seats:${jongmok}:${region}`, 3 * MIN, () => seats({ jongmok, region }));
+  },
+};
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const send = (status, type, body) => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
+  if (Object.hasOwn(routes, url.pathname)) {
+    try {
+      send(200, 'application/json; charset=utf-8', JSON.stringify(await routes[url.pathname](url)));
+    } catch (error) {
+      console.warn(`${url.pathname}: ${error.message}`);
+      send(502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message, needsApproval: Boolean(error.needsApproval) }));
+    }
+    return;
+  }
+  const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  if (!/^[\w-]+\.(html|js|css)$/.test(name)) return send(404, 'text/plain', 'not found');
+  try { send(200, TYPES[path.extname(name)], await readFile(path.join(PUBLIC, name))); } catch { send(404, 'text/plain', 'not found'); }
+}).listen(PORT, '127.0.0.1', () => console.log(`마이스터 포털: http://localhost:${PORT}`));

@@ -1,0 +1,5 @@
+node_modules/
+.env
+.env.*
+.datago-mcp.json
+*기록*.json
