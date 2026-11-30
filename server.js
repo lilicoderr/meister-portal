@@ -7,6 +7,7 @@ import { exams, volunteers, volunteerDetail, jobs, companies, SIDO } from './lib
 import { seats, openExams } from './lib/seats.js';
 import { findSchools, schedule } from './lib/neis.js';
 import { openWindow, importRecords } from './lib/my1365.js';
+import { loadExtensions, queryOf } from './lib/ext.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT || 8788);
@@ -27,7 +28,10 @@ const text = (url, name, max = 40) => String(url.searchParams.get(name) || '').s
 const actions = { '/api/1365/open': openWindow, '/api/1365/import': importRecords };
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 
+const extensions = await loadExtensions();
+
 const routes = {
+  '/api/ext': async () => [...extensions.values()].map((e) => ({ id: e.id, label: e.label })),
   '/api/sido': async () => SIDO,
   '/api/exams': (url) => {
     const year = Number(url.searchParams.get('year'));
@@ -91,6 +95,19 @@ http.createServer(async (req, res) => {
     }
     return;
   }
+  const extPath = url.pathname.match(/^\/api\/ext\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
+  if (extPath) {
+    const ext = extensions.get(extPath[1]);
+    const route = ext && Object.hasOwn(ext.routes, extPath[2]) ? ext.routes[extPath[2]] : null;
+    if (!route) return send(404, 'application/json; charset=utf-8', '{"error":"없는 기능이에요"}');
+    try {
+      send(200, 'application/json; charset=utf-8', JSON.stringify(await route(queryOf(url), ext.ctx)));
+    } catch (error) {
+      console.warn(`${url.pathname}: ${error.message}`);
+      send(502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message, blocked: Boolean(error.blocked) }));
+    }
+    return;
+  }
   if (Object.hasOwn(routes, url.pathname)) {
     try {
       send(200, 'application/json; charset=utf-8', JSON.stringify(await routes[url.pathname](url)));
@@ -101,6 +118,6 @@ http.createServer(async (req, res) => {
     return;
   }
   const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-  if (!/^[\w-]+\.(html|js|css)$/.test(name)) return send(404, 'text/plain', 'not found');
+  if (!/^(ext\/)?[\w-]+\.(html|js|css)$/.test(name)) return send(404, 'text/plain', 'not found');
   try { send(200, TYPES[path.extname(name)], await readFile(path.join(PUBLIC, name))); } catch { send(404, 'text/plain', 'not found'); }
 }).listen(PORT, '127.0.0.1', () => console.log(`마이스터 포털: http://localhost:${PORT}`));
